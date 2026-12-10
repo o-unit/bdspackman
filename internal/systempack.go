@@ -20,7 +20,13 @@ func IsSystemPack(location PackLocation, folderName string) bool {
 	case name == "editor":
 		return true
 
+	case name == "editor-annotations":
+		return true
+
 	case strings.HasPrefix(name, "experimental_"):
+		return true
+
+	case name == "offhand_parity":
 		return true
 
 	case strings.HasPrefix(name, "server") &&
