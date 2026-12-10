@@ -1,0 +1,33 @@
+{
+  "format_version": 2,
+  
+  "header": {
+    "name": "Test Pack",
+    "description": "A test pack for testing",
+    "uuid": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+    "version": [1, 0, 0],
+    "min_engine_version": [1, 21, 100]
+  },
+  
+  "modules": [
+    {
+      "type": "data",
+      "description": "",
+      "uuid": "11111111-1111-1111-1111-111111111111",
+      "version": [1, 0, 0]
+    }
+  ],
+  
+  "dependencies": [
+    {
+      "module_name": "@minecraft/server",
+      "version": "1.21.0"
+    }
+  ],
+  
+  "metadata": {
+    "authors": ["Test Author"],
+    "license": "MIT",
+    "url": "https://example.com"
+  }
+}

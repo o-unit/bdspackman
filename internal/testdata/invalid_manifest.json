@@ -1,0 +1,42 @@
+/*
+Code by TestUser.
+https://www.curseforge.com/members/testuser/projects
+(c) Don't use any Code without permission
+*/
+
+// This is a line comment in the dependencies section
+{
+  "format_version": 2,
+  
+  "header": {
+    "name": "Invalid Pack",
+    "description": "Has comments that should be stripped",
+    "uuid": "b2c3d4e5-f6g7-8901-abcd-ef1234567890",
+    "version": [2, 0, 1],
+    "min_engine_version": [1, 21, 100]
+  },
+  
+  "modules": [
+    {
+      "type": "data",
+      "description": "",
+      "uuid": "22222222-2222-2222-2222-222222222222",
+      "version": [1, 0, 0]
+    }
+  ],
+  
+  "dependencies": [
+    // This line comment should be stripped
+    {
+      "module_name": "@minecraft/server",
+      "version": "2.1.0"
+    }
+    // Another line comment
+  ],
+  
+  "metadata": {
+    "authors": ["Test User"],
+    "license": "All Rights Reserved",
+    "url": "https://example.com"
+  }
+}
