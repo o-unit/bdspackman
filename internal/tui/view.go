@@ -159,6 +159,18 @@ func (m Model) View() string {
 		}
 
 		b.WriteByte('\n')
+		// 選択行の場合は下に区切り線を入れる
+		if i == m.Cursor {
+			for _, c := range columns {
+				width := c.Width
+				if width == 0 {
+					width = 30
+				}
+				b.WriteString(strings.Repeat("-", width))
+				b.WriteByte(' ')
+			}
+			b.WriteByte('\n')
+		}
 	}
 
 	// ----------------------------------------------------------------
