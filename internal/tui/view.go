@@ -7,56 +7,154 @@ import (
 	"github.com/o-unit/bdspackman/internal"
 )
 
+// box-drawing characters (UTF-8, single-line)
+// These work across languages and terminals supporting UTF-8
+var (
+	horzLine   = "─" // U+2500 horizontal line
+	vertLine   = "│" // U+2502 vertical line
+	topLeft    = "┌" // U+250C left top corner
+	topRight   = "┐" // U+2510 right top corner
+	botLeft    = "└" // U+2514 left bottom corner
+	botRight   = "┘" // U+2518 right bottom corner
+	crossDown  = "┬" // U+2524 right tee (used when line continues down)
+	crossUp    = "├" // U+251C left tee (used when line comes from left)
+	crossRight = "┤" // U+2524 right tee
+)
+
+// drawBox draws a box with the given content and border style.
+// Returns the boxed string.
+func drawBox(content string, width int) string {
+	// Ensure content fits within width (with safety check)
+	safeWidth := width
+	if safeWidth < 4 {
+		safeWidth = 4
+	}
+	if len(content) > safeWidth-2 {
+		content = content[:safeWidth-3] + "…"
+	}
+	inner := content
+	// Pad to fill the width
+	safePadWidth := safeWidth - 2
+	padding := safePadWidth - len(inner)
+	if padding > 0 {
+		inner += strings.Repeat(" ", padding)
+	}
+
+	return topLeft + strings.Repeat(horzLine, safeWidth-2) + topRight + "\n" +
+		vertLine + " " + inner + " " + vertLine + "\n" +
+		botLeft + strings.Repeat(horzLine, safeWidth-2) + botRight + "\n"
+}
+
+// drawTeeDown draws a "T" shape pointing down (line continues downward)
+// Used at the bottom of a box section
+func drawTeeDown(width int) string {
+	// Ensure minimum width to avoid negative repeat count
+	safeWidth := width
+	if safeWidth < 2 {
+		safeWidth = 2
+	}
+	return fmt.Sprintf("%s%s%s\n", crossDown, strings.Repeat(horzLine, safeWidth-2), vertLine)
+}
+
+// drawTeeUp draws a "T" shape pointing up (line comes from above)
+// Used at the top of a box section
+func drawTeeUp(width int) string {
+	// Ensure minimum width to avoid negative repeat count
+	safeWidth := width
+	if safeWidth < 2 {
+		safeWidth = 2
+	}
+	return fmt.Sprintf("%s%s%s\n", crossUp, strings.Repeat(horzLine, safeWidth-2), vertLine)
+}
+
 // View renders the application.
 func (m Model) View() string {
 
 	var b strings.Builder
+	width := m.ViewportWidth
 
-	// ----------------------------------------------------------------
-	// Add Pack Input
-	// ----------------------------------------------------------------
-
-	if m.Mode == ModeAddInput {
-
-		target := "Server"
-		if m.AddToWorld {
-			target = "World"
-		}
-
-		fmt.Fprint(&b, "bdspackman")
-		fmt.Fprintln(&b)
-		fmt.Fprintln(&b)
-		fmt.Fprintf(&b, "Add Pack (%s)\n\n", target)
-
-		fmt.Fprintf(&b, "Path : %s\n", m.AddInput.View())
-
-		status := m.currentStatusMessage()
-		if !status.Empty() {
-			fmt.Fprintln(&b)
-			fmt.Fprintln(&b, strings.Repeat("-", 40))
-			fmt.Fprintln(&b, RenderStatusMessage(status))
-		}
-
-		fmt.Fprintln(&b)
-		fmt.Fprintln(&b, "Enter: Add    Esc: Cancel")
-
-		return b.String()
+	// Minimum width safety
+	if width < 40 {
+		width = 40
 	}
 
-	fmt.Fprint(&b, "bdspackman")
-
-	if m.Config.ExportPrefix != "" {
-		fmt.Fprintf(
-			&b,
-			"Export : %s*\n\n",
-			m.Config.ExportPrefix,
-		)
+	safeWidth := width
+	if safeWidth < 4 {
+		safeWidth = 4
 	}
 
-	fmt.Fprintln(&b)
-	fmt.Fprintln(&b)
-	fmt.Fprintf(&b, "Server : %s\n", m.Config.ServerDir)
-	fmt.Fprintf(&b, "World  : %s\n\n", m.Config.WorldName)
+	// ----------------------------------------------------------------
+	// [ブロック1] ヘッダー: "BDSPackMan" とバージョン情報
+	// ----------------------------------------------------------------
+
+	// 【1】ヘッダー上部の罫線を追加
+	fmt.Fprintf(&b, "┌%s\n", strings.Repeat(horzLine, safeWidth-1))
+
+	// ヘッダー行
+	packedContent := fmt.Sprintf(" %s %s ", "BDSPackMan", "dev")
+	paddedContent := packedContent + strings.Repeat(" ", safeWidth-2-len(packedContent))
+	fmt.Fprintf(&b, "│%s\n", paddedContent)
+
+	// ブロック1とブロック2の区切り線 (1本線のtee)
+	fmt.Fprintf(&b, "├%s\n", strings.Repeat(horzLine, safeWidth-1))
+
+	// ----------------------------------------------------------------
+	// [ブロック2] Server/World 情報と操作説明
+	// ----------------------------------------------------------------
+
+	// blank line removed: Server/World の前に不要な空白行を削除
+	// Server ブロック
+	// safeWidth-2 以上の長さになるように調整（マイナス repeat 回数防止）
+	packedServer := fmt.Sprintf(" Server : %s ", m.Config.ServerDir)
+	serverPadding := safeWidth - 2 - len(packedServer)
+	if serverPadding < 0 {
+		serverPadding = 0
+	}
+	paddedServer := packedServer + strings.Repeat(" ", serverPadding)
+	fmt.Fprintf(&b, "│%s\n", paddedServer)
+
+	packedWorld := fmt.Sprintf(" World  : %s ", m.Config.WorldName)
+	worldPadding := safeWidth - 2 - len(packedWorld)
+	if worldPadding < 0 {
+		worldPadding = 0
+	}
+	paddedWorld := packedWorld + strings.Repeat(" ", worldPadding)
+	fmt.Fprintf(&b, "│%s\n", paddedWorld)
+
+	// blank line removed: Worldの下の不要な空白行を削除
+	// 操作説明行もsafeWidthにパディングして右罫線を揃える (8文字分余白を追加)
+	helpContent := " ↑↓ Move  Ctrl+↑↓ Reorder  Space Toggle  A Add(Server)  a Add(World)  M Move  D Delete  R Rename  Esc Quit "
+	helpPadding := safeWidth - 2 - len(helpContent) + 8
+	if helpPadding < 0 {
+		helpPadding = 0
+	}
+	fmt.Fprintf(&b, "│%s%*s\n", helpContent, helpPadding, "")
+
+	// ブロック2とブロック3の区切り線 (1本線のtee)
+	fmt.Fprintf(&b, "├%s\n", strings.Repeat(horzLine, safeWidth-1))
+
+	// ----------------------------------------------------------------
+	// [ブロック3] ステータス情報枠
+	// ----------------------------------------------------------------
+
+	status := m.currentStatusMessage()
+	if !status.Empty() {
+		statusText := RenderStatusMessage(status)
+		// Serverブロックと同様のフォーマットに合わせる (│ で囲み、safeWidth-2でパディング)
+		statusPadding := safeWidth - 2 - len(status.Text) - 9
+		if statusPadding < 0 {
+			statusPadding = 0
+		}
+		paddedStatus := statusText + strings.Repeat(" ", statusPadding)
+		fmt.Fprintf(&b, "│ %s\n", paddedStatus)
+	}
+
+	// ブロックの区切り線 (1本線のtee)
+	fmt.Fprintf(&b, "├%s\n", strings.Repeat(horzLine, safeWidth-1))
+
+	// ----------------------------------------------------------------
+	// [ブロック4] パック情報テーブル
+	// ----------------------------------------------------------------
 
 	if len(m.Packs) == 0 {
 		fmt.Fprintln(&b, "No packs found.")
@@ -67,115 +165,117 @@ func (m Model) View() string {
 
 	columns := m.columns()
 
-	// ----------------------------------------------------------------
-	// Header
-	// ----------------------------------------------------------------
-
+	// 列幅の計算 (残り幅を Name 列に割り当て)
+	totalFixedWidth := 0
 	for _, c := range columns {
-
-		header := c.Header
-
-		// 幅を揃える
 		if c.Width > 0 {
-			header = fmt.Sprintf("%-*s", c.Width, header)
+			totalFixedWidth += c.Width
 		}
+	}
 
-		// 必要なら色付け
-		header = RenderHeader(header)
-
-		// 出力
+	remainingWidth := width - totalFixedWidth - len(columns)*2 // 2は各列の間のスペース見込み
+	if remainingWidth < 0 {
+		remainingWidth = 0
+		scale := float64(width) / float64(totalFixedWidth+len(columns)*2)
+		for _, c := range columns {
+			if c.Width > 0 {
+				w := int(float64(c.Width) * scale)
+				if w < 1 {
+					w = 1
+				}
+				c.Width = w
+			}
+		}
+		totalFixedWidth = 0
+		for _, c := range columns {
+			if c.Width > 0 {
+				totalFixedWidth += c.Width
+			}
+		}
+		remainingWidth = width - totalFixedWidth - len(columns)*2
+		if remainingWidth < 0 {
+			remainingWidth = 0
+		}
+	}
+	for i, c := range columns {
 		if c.Width == 0 {
-			b.WriteString(header)
-		} else {
-			b.WriteString(header)
-			b.WriteByte(' ')
+			c.Width = remainingWidth
+			columns[i] = c
+			break
 		}
 	}
 
-	b.WriteByte('\n')
-
-	// ----------------------------------------------------------------
-	// Separator
-	// ----------------------------------------------------------------
-
+	// ヘッダー行: 枠内に列名を表示 (各列の間にスペースを入れる)
+	headerCells := "|"
+	sep := "  "
 	for _, c := range columns {
-
-		width := c.Width
-		if width == 0 {
-			width = 30
+		h := c.Header
+		if c.Width > 0 {
+			h = fmt.Sprintf("%-*s", c.Width, h)
 		}
-
-		b.WriteString(strings.Repeat("-", width))
-		b.WriteByte(' ')
+		headerCells += h + sep
 	}
+	// 余白調整 (safeWidth-2は枠内の実効幅、セパータ分を引く)
+	effectiveWidth := safeWidth - 2 - len(headerCells)
+	if effectiveWidth < 0 {
+		effectiveWidth = 0
+	}
+	// セパレータの調整 (最後の1つ分のセパレータを戻す)
+	headerCells = strings.TrimRight(headerCells, sep)
+	headerLine := fmt.Sprintf("%s\n", headerCells+strings.Repeat(" ", effectiveWidth))
+	fmt.Fprint(&b, headerLine)
+	// ブロックの区切り線 (1本線のtee)
+	fmt.Fprintf(&b, "├%s\n", strings.Repeat(horzLine, safeWidth-1))
 
-	b.WriteByte('\n')
-
-	// ----------------------------------------------------------------
-	// Rows
-	// ----------------------------------------------------------------
-
+	// パック行
 	for i, pack := range m.Packs {
-
 		cursor := " "
 		if i == m.Cursor {
 			cursor = selectedStyle.Render("▶")
 		}
 
-		for col, c := range columns {
+		// No列のみカーソル込みで描画
+		if false { // disabled for now
+			fmt.Fprintf(&b, "%s%3s ", cursor, "")
+		}
 
+		// 左罫線(│)を追加
+		fmt.Fprint(&b, "│")
+
+		for col, c := range columns {
 			value := c.Value(pack, i)
 
-			// No列だけカーソル込みで描画
 			if col == 0 {
-
-				fmt.Fprintf(
-					&b,
-					"%s%3s ",
-					cursor,
-					value,
-				)
-
+				fmt.Fprintf(&b, "%s%3s ", cursor, value)
 				continue
 			}
 
-			// まず幅を揃える
 			if c.Width > 0 {
 				value = fmt.Sprintf("%-*s", c.Width, value)
 			}
 
-			// Status列だけ色を付ける
 			if c.Header == "Status" {
 				value = RenderStatus(value, pack.Status)
 			}
 
-			// 出力
-			if c.Width == 0 {
-				b.WriteString(value)
-			} else {
-				b.WriteString(value)
-				b.WriteByte(' ')
-			}
+			fmt.Fprint(&b, fmt.Sprintf(" %s ", value))
 		}
-
-		b.WriteByte('\n')
-		// 選択行の場合は下に区切り線を入れる
+		// 選択行の下は横線、それ以外は罫線なし
 		if i == m.Cursor {
-			for _, c := range columns {
-				width := c.Width
-				if width == 0 {
-					width = 30
-				}
-				b.WriteString(strings.Repeat("-", width))
-				b.WriteByte(' ')
-			}
-			b.WriteByte('\n')
+			// カーソル行の下は交差点なし、ただの横線
+			fmt.Fprint(&b, strings.Repeat(horzLine, safeWidth)+"\n")
+		} else {
+			// それ以外の行は改行のみ（右ボーダー削除に対応）
+			fmt.Fprint(&b, "\n")
 		}
+		// それ以外は罫線なし（アイテム間の罫線を削除）
 	}
 
-	// ----------------------------------------------------------------
-	// Summary
-	// ----------------------------------------------------------------
+	// パック一覧の下に罫線を追加 (├────────────────)
+	fmt.Fprintf(&b, "├%s\n", strings.Repeat(horzLine, safeWidth))
+
+	// サマリー表示 (左罫線を追加)
+	fmt.Fprintf(&b, "│%s\n", strings.Repeat(" ", safeWidth))
 
 	var (
 		on     int
@@ -206,10 +306,7 @@ func (m Model) View() string {
 		}
 	}
 
-	fmt.Fprintln(&b)
-	fmt.Fprintf(
-		&b,
-		"%s : %d   %s : %d   %s : %d   %s : %d   %s : %d\n",
+	fmt.Fprintf(&b, "│ %s : %d   %s : %d   %s : %d   %s : %d   %s : %d\n",
 		statusOnStyle.Render("ON"),
 		on,
 		statusOffStyle.Render("OFF"),
@@ -222,24 +319,8 @@ func (m Model) View() string {
 		errors,
 	)
 
-	// ----------------------------------------------------------------
-	// Status
-	// ----------------------------------------------------------------
-
-	status := m.currentStatusMessage()
-	if !status.Empty() {
-
-		fmt.Fprintln(&b)
-		fmt.Fprintln(&b, strings.Repeat("-", 40))
-		fmt.Fprintln(&b, RenderStatusMessage(status))
-	}
-
-	// ----------------------------------------------------------------
-	// Help
-	// ----------------------------------------------------------------
-
-	fmt.Fprintln(&b)
-	fmt.Fprintln(&b, m.HelpMessage)
+	// ブロック4の下に底線を追加 (左罫線付き)
+	fmt.Fprintf(&b, "└%s\n", strings.Repeat(horzLine, safeWidth))
 
 	return b.String()
 }
