@@ -1,0 +1,33 @@
+{
+  "format_version": 2,
+  
+  "header": {
+    "name": "Quoted Version Pack",
+    "description": "A test pack with quoted version",
+    "uuid": "quoted-uuid-1234-5678-90ab-cdef12345678",
+    "version": "1.0.2",
+    "min_engine_version": [1, 21, 100]
+  },
+  
+  "modules": [
+    {
+      "type": "data",
+      "description": "",
+      "uuid": "22222222-2222-2222-2222-222222222222",
+      "version": [1, 0, 0]
+    }
+  ],
+  
+  "dependencies": [
+    {
+      "module_name": "@minecraft/server",
+      "version": "1.21.0"
+    }
+  ],
+  
+  "metadata": {
+    "authors": ["Test Author"],
+    "license": "MIT",
+    "url": "https://example.com"
+  }
+}

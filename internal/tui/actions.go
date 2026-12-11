@@ -164,6 +164,17 @@ func (m *Model) addPack(path string) {
 		}
 	}
 	m.updateStatusFromSelection()
+
+	// Save the world pack files to persist the new pack
+	_, err = internal.SaveWorldPackFiles(m.Config, m.Packs, internal.SaveOptions{
+		ExportPrefix: m.Config.ExportPrefix,
+		ExportDir:    m.Config.ExportDir,
+	})
+	if err != nil {
+		m.setStatus(StatusLevelError, "Save failed: "+err.Error())
+		return
+	}
+
 	m.setStatus(StatusLevelSuccess, fmt.Sprintf("Added %d pack(s) to %s.", len(added), added[0].Location.String()))
 }
 
@@ -361,6 +372,17 @@ func (m *Model) toggleCurrent() {
 	internal.TogglePack(pack)
 	m.clearStatus()
 	m.updateStatusFromSelection()
+
+	// Save the world pack files to persist the toggle state
+	message, err := internal.SaveWorldPackFiles(m.Config, m.Packs, internal.SaveOptions{
+		ExportPrefix: m.Config.ExportPrefix,
+		ExportDir:    m.Config.ExportDir,
+	})
+	if err != nil {
+		m.setStatus(StatusLevelError, "Save failed: "+err.Error())
+		return
+	}
+	_ = message
 }
 
 func (m *Model) moveCurrentPackLocation() {
