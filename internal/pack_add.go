@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-const maxArchiveFiles = 50000
+const maxArchiveFiles = 100000
 
 // AddPack imports packs from a directory or a .mcpack, .mcaddon, or .zip
 // archive into the selected Server or World location. It either installs every
