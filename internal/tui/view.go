@@ -121,7 +121,7 @@ func (m Model) View() string {
 	paddedWorld := packedWorld + strings.Repeat(" ", worldPadding)
 	fmt.Fprintf(&b, "│%s\n", paddedWorld)
 
-	// blank line removed: Worldの下の不要な空白行を削除
+	fmt.Fprintf(&b, "│%s\n", strings.Repeat(" ", safeWidth))
 	// 操作説明行もsafeWidthにパディングして右罫線を揃える (8文字分余白を追加)
 	helpContent := " ↑↓ Move  Ctrl+↑↓ Reorder  Space Toggle  A Add(Server)  a Add(World)  M Move  D Delete  R Rename  Esc Quit "
 	helpPadding := safeWidth - 2 - len(helpContent) + 8
@@ -228,15 +228,20 @@ func (m Model) View() string {
 	fmt.Fprintf(&b, "├%s\n", strings.Repeat(horzLine, safeWidth-1))
 
 	// パック行
+	// 直前のパック種別を追跡し、種類が変わったときに罫線を入れる
+	// PackTypeはiotaで0始まる int 型なので、-1で初期化して「未設定」状態にする
+	prevPackType := -1
+
 	for i, pack := range m.Packs {
+		// パック種類が変わったときに罫線を入れる
+		if int(pack.Type) != prevPackType && prevPackType != -1 {
+			fmt.Fprintf(&b, "├%s\n", strings.Repeat(horzLine, safeWidth-1))
+		}
+		prevPackType = int(pack.Type)
+
 		cursor := " "
 		if i == m.Cursor {
 			cursor = selectedStyle.Render("▶")
-		}
-
-		// No列のみカーソル込みで描画
-		if false { // disabled for now
-			fmt.Fprintf(&b, "%s%3s ", cursor, "")
 		}
 
 		// 左罫線(│)を追加
@@ -258,7 +263,7 @@ func (m Model) View() string {
 				value = RenderStatus(value, pack.Status)
 			}
 
-			fmt.Fprint(&b, fmt.Sprintf(" %s ", value))
+			fmt.Fprintf(&b, " %s ", value)
 		}
 		// 選択行の下は横線、それ以外は罫線なし
 		if i == m.Cursor {
@@ -274,51 +279,84 @@ func (m Model) View() string {
 	// パック一覧の下に罫線を追加 (├────────────────)
 	fmt.Fprintf(&b, "├%s\n", strings.Repeat(horzLine, safeWidth))
 
-	// サマリー表示 (左罫線を追加)
-	fmt.Fprintf(&b, "│%s\n", strings.Repeat(" ", safeWidth))
-
 	var (
-		on     int
-		off    int
-		dup    int
-		system int
-		errors int
+		BPon     int
+		BPoff    int
+		BPdup    int
+		BPsystem int
+		BPerrors int
+		RPon     int
+		RPoff    int
+		RPdup    int
+		RPsystem int
+		RPerrors int
 	)
 
 	for _, pack := range m.Packs {
+		if pack.Type == internal.PackTypeBehavior {
+			switch pack.Status {
 
-		switch pack.Status {
+			case internal.StatusOn:
+				BPon++
 
-		case internal.StatusOn:
-			on++
+			case internal.StatusOff:
+				BPoff++
 
-		case internal.StatusOff:
-			off++
+			case internal.StatusDuplicate:
+				BPdup++
 
-		case internal.StatusDuplicate:
-			dup++
+			case internal.StatusSystem:
+				BPsystem++
 
-		case internal.StatusSystem:
-			system++
+			case internal.StatusError:
+				BPerrors++
+			}
+		} else if pack.Type == internal.PackTypeResource {
+			switch pack.Status {
 
-		case internal.StatusError:
-			errors++
+			case internal.StatusOn:
+				RPon++
+
+			case internal.StatusOff:
+				RPoff++
+
+			case internal.StatusDuplicate:
+				RPdup++
+
+			case internal.StatusSystem:
+				RPsystem++
+
+			case internal.StatusError:
+				RPerrors++
+			}
 		}
 	}
 
-	fmt.Fprintf(&b, "│ %s : %d   %s : %d   %s : %d   %s : %d   %s : %d\n",
+	fmt.Fprintf(&b, "│ BehavierPacks  %s : %d   %s : %d   %s : %d   %s : %d   %s : %d\n",
 		statusOnStyle.Render("ON"),
-		on,
+		BPon,
 		statusOffStyle.Render("OFF"),
-		off,
+		BPoff,
 		statusDuplicateStyle.Render("DUP"),
-		dup,
+		BPdup,
 		statusSystemStyle.Render("System"),
-		system,
+		BPsystem,
 		statusErrorStyle.Render("Errors"),
-		errors,
+		BPerrors,
 	)
 
+	fmt.Fprintf(&b, "│ ResourcePacks  %s : %d   %s : %d   %s : %d   %s : %d   %s : %d\n",
+		statusOnStyle.Render("ON"),
+		RPon,
+		statusOffStyle.Render("OFF"),
+		RPoff,
+		statusDuplicateStyle.Render("DUP"),
+		RPdup,
+		statusSystemStyle.Render("System"),
+		RPsystem,
+		statusErrorStyle.Render("Errors"),
+		RPerrors,
+	)
 	// ブロック4の下に底線を追加 (左罫線付き)
 	fmt.Fprintf(&b, "└%s\n", strings.Repeat(horzLine, safeWidth))
 
