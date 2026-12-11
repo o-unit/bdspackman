@@ -113,7 +113,7 @@ func extractManifestFields(text string) (name string, uuid string, version []uin
 			return name, "", nil, nil, fmt.Errorf("manifest.header.uuid value not closed")
 		}
 		end += start + 1
-		uuid = text[start+1 : end-1]
+		uuid = text[start+1 : end]
 	} else {
 		end := start
 		for end < len(text) && text[end] != ',' && text[end] != '}' && text[end] != '\n' {
