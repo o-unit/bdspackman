@@ -39,8 +39,8 @@ func LoadManifest(path string) (*Manifest, error) {
 		}
 		manifest = Manifest{
 			Header: ManifestHeader{
-				Name:  name,
-				UUID:  uuid,
+				Name:    name,
+				UUID:    uuid,
 				Version: version,
 			},
 			Modules: modModules,
@@ -83,7 +83,7 @@ func extractManifestFields(text string) (name string, uuid string, version []uin
 			return "", "", nil, nil, fmt.Errorf("manifest.header.name value not closed")
 		}
 		end += start + 1
-		name = text[start+1 : end-1]
+		name = text[start+1 : end]
 	} else {
 		// No quotes - find comma or brace
 		end := start
@@ -270,13 +270,13 @@ func extractModules(text string) []string {
 		if typeIdx < 0 {
 			break
 		}
-	typeIdx += searchFrom
+		typeIdx += searchFrom
 		// Find colon after "type"
 		colonIdx := strings.Index(inner[typeIdx:], ":")
 		if colonIdx < 0 {
 			break
 		}
-	colonIdx += typeIdx
+		colonIdx += typeIdx
 		// Skip whitespace
 		start := colonIdx + 1
 		for start < len(inner) && (inner[start] == ' ' || inner[start] == '\t') {
