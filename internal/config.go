@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // Config stores program configuration.
@@ -16,9 +17,10 @@ type Config struct {
 	ShowUUID        bool
 	ShowDirName     bool
 	ShowSystemPacks bool
-	ExportPrefix    string
-	ExportDir       string
+	WorldJSONPrefix string
+	WorldJSONDir    string
 	ForceDelete     bool
+	Format          string
 }
 
 // LoadConfig parses command line arguments.
@@ -76,15 +78,15 @@ func LoadFlags() (Config, error) {
 	)
 
 	flag.StringVar(
-		&cfg.ExportPrefix,
-		"export-prefix",
+		&cfg.WorldJSONPrefix,
+		"worldjson-prefix",
 		"",
-		"Prefix added to exported filenames",
+		"Prefix added to exported world pack json filenames",
 	)
 
 	flag.StringVar(
-		&cfg.ExportDir,
-		"export-dir",
+		&cfg.WorldJSONDir,
+		"worldjson-dir",
 		"",
 		"Directory to export world pack json files",
 	)
@@ -96,7 +98,24 @@ func LoadFlags() (Config, error) {
 		"Delete packs permanently instead of moving them to delpacks.",
 	)
 
+	flag.StringVar(
+		&cfg.Format,
+		"format",
+		"",
+		"Print the pack list to stdout in the specified format (csv or json) and exit",
+	)
+
 	flag.Parse()
+
+	if cfg.Format != "" {
+		cfg.Format = strings.ToLower(strings.TrimSpace(cfg.Format))
+		if cfg.Format != "csv" && cfg.Format != "json" {
+			return cfg, fmt.Errorf(
+				"unsupported format: %q (use csv or json)",
+				cfg.Format,
+			)
+		}
+	}
 
 	return cfg, nil
 }

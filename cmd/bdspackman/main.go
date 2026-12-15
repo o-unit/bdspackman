@@ -44,6 +44,14 @@ func main() {
 		os.Exit(1)
 	}
 
+	if cfg.Format != "" {
+		if err := internal.ExportPackList(os.Stdout, cfg, packs); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
+
 	model := tui.NewModel(cfg, packs)
 
 	program := tea.NewProgram(model, tea.WithAltScreen())

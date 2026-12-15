@@ -8,7 +8,8 @@ TUIでMinecraft Bedrock版の各種パックを管理できます。
 
 - サーバ全体の`behavior_packs` / `resource_packs`と、ワールド配下の`behavior_packs` / `resource_packs`の4ディレクトリにあるパックを一覧表示
 - `world_behavior_packs.json` / `world_resource_packs.json`の更新
-- `--export-prefix`や`--export-dir`を使った`world_*_packs.json`の別名・別ディレクトリ出力
+- `--worldjson-prefix`や`--worldjson-dir`を使った`world_*_packs.json`の別名・別ディレクトリ出力
+- `--format`を使ったパック一覧のCSV / JSON出力（標準出力へ出力して即終了）
 - 一覧にあるパックの有効 / 無効切り替え
 - パックの適用順の入れ替え
 - パックをサーバ全体のパックディレクトリとワールド配下のパックディレクトリの間で移動
@@ -33,6 +34,7 @@ TUIでMinecraft Bedrock版の各種パックを管理できます。
 - ✅ パックの削除
 - ✅ パックディレクトリ名のリネーム
 - ✅ `world_*_packs.json`のエクスポート
+- ✅ パック一覧のCSV / JSON出力
 - ✅ パックの追加（ディレクトリ、`.mcpack`、`.mcaddon`、`.zip`）
 - ❌ パックの更新
 
@@ -47,12 +49,10 @@ $ bdspackman --help
 Usage of bdspackman:
   -dirname
         Show directory name column
-  -export-dir string
-        Directory to export world pack json files
-  -export-prefix string
-        Prefix added to exported filenames
   -force-delete
         Delete packs permanently instead of moving them to delpacks.
+  -format string
+        Print the pack list to stdout in the specified format (csv or json) and exit
   -lang string
         Language code (default "ja_JP")
   -serverdir string
@@ -65,6 +65,10 @@ Usage of bdspackman:
         show version
   -world string
         World name. If omitted, level-name in server.properties is used.
+  -worldjson-dir string
+        Directory to export world pack json files
+  -worldjson-prefix string
+        Prefix added to exported world pack json filenames
 ```
 
 ### 起動例
@@ -81,7 +85,11 @@ bdspackman -serverdir /opt/minecraft-bedrock-server -world "Bedrock level"
 bdspackman -uuid -dirname
 
 # 保存時に現在のworld_*_packs.jsonを直接更新せず、指定ディレクトリへprefix付きで出力します。
-bdspackman -export-dir ./exports -export-prefix test-
+bdspackman -worldjson-dir ./exports -worldjson-prefix test-
+
+# パック一覧をCSVまたはJSONで標準出力へ出力して終了します。
+bdspackman -serverdir bedrock01 -dirname -format csv
+bdspackman -serverdir bedrock01 -format json
 ```
 
 ### TUIの主なキー操作

@@ -167,8 +167,8 @@ func (m *Model) addPack(path string) {
 
 	// Save the world pack files to persist the new pack
 	_, err = internal.SaveWorldPackFiles(m.Config, m.Packs, internal.SaveOptions{
-		ExportPrefix: m.Config.ExportPrefix,
-		ExportDir:    m.Config.ExportDir,
+		WorldJSONPrefix: m.Config.WorldJSONPrefix,
+		WorldJSONDir:    m.Config.WorldJSONDir,
 	})
 	if err != nil {
 		m.setStatus(StatusLevelError, "Save failed: "+err.Error())
@@ -244,8 +244,8 @@ func (m *Model) save() {
 		m.Config,
 		m.Packs,
 		internal.SaveOptions{
-			ExportPrefix: m.Config.ExportPrefix,
-			ExportDir:    m.Config.ExportDir,
+			WorldJSONPrefix: m.Config.WorldJSONPrefix,
+			WorldJSONDir:    m.Config.WorldJSONDir,
 		},
 	)
 
@@ -375,8 +375,8 @@ func (m *Model) toggleCurrent() {
 
 	// Save the world pack files to persist the toggle state
 	message, err := internal.SaveWorldPackFiles(m.Config, m.Packs, internal.SaveOptions{
-		ExportPrefix: m.Config.ExportPrefix,
-		ExportDir:    m.Config.ExportDir,
+		WorldJSONPrefix: m.Config.WorldJSONPrefix,
+		WorldJSONDir:    m.Config.WorldJSONDir,
 	})
 	if err != nil {
 		m.setStatus(StatusLevelError, "Save failed: "+err.Error())

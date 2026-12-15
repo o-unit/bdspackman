@@ -8,8 +8,8 @@ import (
 
 // SaveOptions controls save behavior.
 type SaveOptions struct {
-	ExportPrefix string
-	ExportDir    string
+	WorldJSONPrefix string
+	WorldJSONDir    string
 }
 
 // SaveWorldPackFiles updates world_behavior_packs.json and
@@ -31,27 +31,27 @@ func SaveWorldPackFiles(
 	)
 
 	// Export mode
-	if opt.ExportPrefix != "" || opt.ExportDir != "" {
+	if opt.WorldJSONPrefix != "" || opt.WorldJSONDir != "" {
 		behaviorDir := filepath.Dir(cfg.WorldBehaviorJSON())
 		resourceDir := filepath.Dir(cfg.WorldResourceJSON())
 
-		if opt.ExportDir != "" {
-			behaviorDir = opt.ExportDir
-			resourceDir = opt.ExportDir
+		if opt.WorldJSONDir != "" {
+			behaviorDir = opt.WorldJSONDir
+			resourceDir = opt.WorldJSONDir
 
-			if err := EnsureDir(opt.ExportDir); err != nil {
+			if err := EnsureDir(opt.WorldJSONDir); err != nil {
 				return "", err
 			}
 		}
 
 		behaviorPath := filepath.Join(
 			behaviorDir,
-			opt.ExportPrefix+filepath.Base(cfg.WorldBehaviorJSON()),
+			opt.WorldJSONPrefix+filepath.Base(cfg.WorldBehaviorJSON()),
 		)
 
 		resourcePath := filepath.Join(
 			resourceDir,
-			opt.ExportPrefix+filepath.Base(cfg.WorldResourceJSON()),
+			opt.WorldJSONPrefix+filepath.Base(cfg.WorldResourceJSON()),
 		)
 
 		if err := saveWorldPackFilePair(behaviorPath, behavior, resourcePath, resource); err != nil {
