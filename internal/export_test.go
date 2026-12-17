@@ -59,7 +59,7 @@ func TestExportPackListCSVDefaultColumns(t *testing.T) {
 		"World",
 		"ON",
 		"1.0.2",
-		"Dimz's Armor HUD §7v1.0.2 §5RP§r ## Do not translate",
+		"Dimz's Armor HUD v1.0.2 RP ## Do not translate",
 	}
 	if strings.Join(rows[1], "|") != strings.Join(wantFirst, "|") {
 		t.Fatalf("first row = %#v, want %#v", rows[1], wantFirst)
@@ -130,7 +130,7 @@ func TestExportPackListJSONDefaultFields(t *testing.T) {
 		"location": "World",
 		"status":   "ON",
 		"version":  "1.0.2",
-		"name":     "Dimz's Armor HUD §7v1.0.2 §5RP§r ## Do not translate",
+		"name":     "Dimz's Armor HUD v1.0.2 RP ## Do not translate",
 	}
 	for key, value := range want {
 		if first[key] != value {

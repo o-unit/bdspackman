@@ -56,7 +56,7 @@ func buildPackListRecords(cfg Config, packs []Pack) []packListRecord {
 			Version:  pack.VersionString(),
 			UUID:     pack.UUID,
 			DirName:  pack.FolderName,
-			Name:     pack.DisplayName,
+			Name:     stripMinecraftCodes(pack.DisplayName),
 		})
 	}
 	return records
