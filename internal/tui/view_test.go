@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/o-unit/bdspackman/internal"
 )
 
@@ -63,5 +64,41 @@ func TestViewHandlesLongVersionWithoutPanic(t *testing.T) {
 
 	if !strings.Contains(view, "BDSPackMan "+long+" "+long) {
 		t.Fatalf("view does not contain long version header, view = %q", view)
+	}
+}
+
+func TestViewRendersColoredPackName(t *testing.T) {
+	packs := []internal.Pack{
+		{
+			Name:        "vanilla-hammers",
+			DisplayName: "§eVanilla Hammers §l§6[BP] §r- §a§o(Compatibility with Achievements)",
+			FolderName:  "VanillaHammers",
+			UUID:        "11111111-2222-3333-4444-555555555555",
+			Version:     []uint32{3, 1, 1},
+			Type:        internal.PackTypeBehavior,
+			Location:    internal.PackLocationWorld,
+			Status:      internal.StatusOn,
+		},
+	}
+	model := NewModel(internal.Config{}, packs, "1.0.0", "")
+
+	view := model.View()
+
+	// § コードは ANSI シーケンスに変換され、表示文字列には残らないこと。
+	if strings.Contains(view, "§") {
+		t.Fatalf("view still contains § code, view = %q", view)
+	}
+
+	// 色 reflected していること (Yellow / Bold / Gold / Reset / Green / Italic)。
+	for _, seq := range []string{"\x1b[93m", "\x1b[1m", "\x1b[33m", "\x1b[0m", "\x1b[92m", "\x1b[3m"} {
+		if !strings.Contains(view, seq) {
+			t.Fatalf("view does not contain ANSI sequence %q, view = %q", seq, view)
+		}
+	}
+
+	// 表示テキストは § を除去した内容であること (ANSI シーケンスを除いて検証)。
+	plain := ansi.Strip(view)
+	if !strings.Contains(plain, "Vanilla Hammers [BP] - (Compatibility with Achievements)") {
+		t.Fatalf("view does not contain plain pack name, view = %q", view)
 	}
 }

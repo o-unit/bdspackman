@@ -261,8 +261,19 @@ func (m Model) View() string {
 				continue
 			}
 
+			// Name 列は § カラーコードを ANSI シーケンスに変換して色を反映する
+			isName := c.Header == "Name"
+			if isName {
+				value = convertMinecraftCodes(value)
+			}
+
 			if c.Width > 0 {
-				value = fmt.Sprintf("%-*s", c.Width, value)
+				if isName {
+					// ANSI シーケンスを除外した表示幅でパディングする
+					value = padAnsiRight(value, c.Width)
+				} else {
+					value = fmt.Sprintf("%-*s", c.Width, value)
+				}
 			}
 
 			if c.Header == "Status" {
