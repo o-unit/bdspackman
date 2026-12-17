@@ -18,7 +18,7 @@ func (m *Model) updateHelp() {
 
 	case ModeNormal:
 		m.HelpMessage =
-			"↑↓ Move  Ctrl+↑↓ Reorder Space Toggle  A Add(Server)  a Add(World)  M Move  D Delete  R Rename  Esc Quit"
+			"↑↓ Move  Ctrl+↑↓ Reorder  Space Toggle  Enter Save  A Add(Server)  a Add(World)  M Move  D Delete  R Rename  Esc Quit"
 
 	case ModeConfirmSave:
 		m.HelpMessage =
@@ -29,6 +29,9 @@ func (m *Model) updateHelp() {
 	case ModeRenameDir:
 		m.HelpMessage =
 			"Enter Rename  Backspace DeleteChar  Esc Cancel"
+	case ModeAddInput:
+		m.HelpMessage =
+			"Enter Add  Tab Complete  Esc Cancel"
 	default:
 		m.HelpMessage = ""
 	}
@@ -118,6 +121,7 @@ func (m *Model) enterAddMode(toWorld bool) {
 	m.AddInput.Focus()
 
 	m.Mode = ModeAddInput
+	m.updateHelp()
 
 	m.invalidateAddCompletion()
 

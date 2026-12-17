@@ -217,7 +217,7 @@ func validateAddCandidates(cfg Config, candidates []Pack, toWorld bool) error {
 			seenFolder[p.Type] = map[string]struct{}{}
 		}
 		seenUUID[p.Type][p.UUID] = struct{}{}
-		if p.Location == PackLocationWorld == toWorld {
+		if (p.Location == PackLocationWorld) == toWorld {
 			seenFolder[p.Type][p.FolderName] = struct{}{}
 		}
 	}

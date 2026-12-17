@@ -70,7 +70,6 @@ type Model struct {
 }
 
 // NewModel creates a new TUI model.
-// NewModel creates a new TUI model.
 func NewModel(cfg internal.Config, packs []internal.Pack) Model {
 
 	model := Model{

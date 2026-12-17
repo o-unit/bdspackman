@@ -30,6 +30,7 @@ jobs:
           cd build/${GITHUB_REF_NAME}
           zip -j bdspackman-${GITHUB_REF_NAME}-linux-amd64.zip linux-amd64/bdspackman
           zip -j bdspackman-${GITHUB_REF_NAME}-linux-arm64.zip linux-arm64/bdspackman
+          sha256sum bdspackman-${GITHUB_REF_NAME}-*.zip > bdspackman-${GITHUB_REF_NAME}-checksums.txt
 
       - name: Create Release
         uses: softprops/action-gh-release@v2
@@ -37,3 +38,4 @@ jobs:
           files: |
             build/${{ github.ref_name }}/bdspackman-${{ github.ref_name }}-linux-amd64.zip
             build/${{ github.ref_name }}/bdspackman-${{ github.ref_name }}-linux-arm64.zip
+            build/${{ github.ref_name }}/bdspackman-${{ github.ref_name }}-checksums.txt

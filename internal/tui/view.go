@@ -16,7 +16,7 @@ var (
 	topRight   = "┐" // U+2510 right top corner
 	botLeft    = "└" // U+2514 left bottom corner
 	botRight   = "┘" // U+2518 right bottom corner
-	crossDown  = "┬" // U+2524 right tee (used when line continues down)
+	crossDown  = "┬" // U+252C down tee (used when line continues down)
 	crossUp    = "├" // U+251C left tee (used when line comes from left)
 	crossRight = "┤" // U+2524 right tee
 )
@@ -123,7 +123,8 @@ func (m Model) View() string {
 
 	fmt.Fprintf(&b, "│%s\n", strings.Repeat(" ", safeWidth))
 	// 操作説明行もsafeWidthにパディングして右罫線を揃える (8文字分余白を追加)
-	helpContent := " ↑↓ Move  Ctrl+↑↓ Reorder  Space Toggle  A Add(Server)  a Add(World)  M Move  D Delete  R Rename  Esc Quit "
+	// モードに応じたヘルプメッセージ（updateHelpで設定）を表示する
+	helpContent := " " + m.HelpMessage + " "
 	helpPadding := safeWidth - 2 - len(helpContent) + 8
 	if helpPadding < 0 {
 		helpPadding = 0
@@ -158,8 +159,6 @@ func (m Model) View() string {
 
 	if len(m.Packs) == 0 {
 		fmt.Fprintln(&b, "No packs found.")
-		fmt.Fprintln(&b)
-		fmt.Fprintln(&b, m.HelpMessage)
 		return b.String()
 	}
 
