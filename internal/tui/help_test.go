@@ -9,7 +9,7 @@ import (
 )
 
 func TestNormalHelpMessageContainsSave(t *testing.T) {
-	model := NewModel(internal.Config{}, nil)
+	model := NewModel(internal.Config{}, nil, "dev", "unknown")
 
 	if !strings.Contains(model.HelpMessage, "Enter Save") {
 		t.Fatalf("normal help = %q, want it to contain %q", model.HelpMessage, "Enter Save")
@@ -17,7 +17,7 @@ func TestNormalHelpMessageContainsSave(t *testing.T) {
 }
 
 func TestViewRendersHelpMessage(t *testing.T) {
-	model := NewModel(internal.Config{}, nil)
+	model := NewModel(internal.Config{}, nil, "dev", "unknown")
 
 	view := model.View()
 
@@ -27,7 +27,7 @@ func TestViewRendersHelpMessage(t *testing.T) {
 }
 
 func TestHelpMessageChangesInAddMode(t *testing.T) {
-	model := NewModel(internal.Config{}, nil)
+	model := NewModel(internal.Config{}, nil, "dev", "unknown")
 	normalHelp := model.HelpMessage
 
 	updated, _ := model.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("A")})

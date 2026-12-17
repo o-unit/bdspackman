@@ -1,4 +1,4 @@
-.PHONY: setup build release clean
+.PHONY: setup build release clean test fmt vet
 
 APP := bdspackman
 VERSION ?= dev
@@ -11,7 +11,7 @@ setup:
 build:
 	mkdir -p $(OUTDIR)
 
-	go build -ldflags="-s -w -X main.version=$(VERSION)" \
+	go build -ldflags="-s -w -X main.version=$(VERSION) -X main.commit=$(COMMIT)" \
 		-o $(OUTDIR)/$(APP) \
 		./cmd/bdspackman
 
@@ -31,3 +31,12 @@ release:
 
 clean:
 	rm -rf build
+
+test:
+	go test ./...
+
+fmt:
+	gofmt -w .
+
+vet:
+	go vet ./...

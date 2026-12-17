@@ -27,6 +27,12 @@ type Model struct {
 	Config internal.Config
 	Packs  []internal.Pack
 
+	// Version is the application version shown in the header.
+	Version string
+
+	// Commit is the commit hash shown in the header.
+	Commit string
+
 	// Cursor position.
 	Cursor int
 
@@ -70,11 +76,17 @@ type Model struct {
 }
 
 // NewModel creates a new TUI model.
-func NewModel(cfg internal.Config, packs []internal.Pack) Model {
+func NewModel(cfg internal.Config, packs []internal.Pack, version, commit string) Model {
+
+	if version == "" {
+		version = "dev"
+	}
 
 	model := Model{
-		Config: cfg,
-		Packs:  packs,
+		Config:  cfg,
+		Packs:   packs,
+		Version: version,
+		Commit:  commit,
 
 		Cursor: 0,
 		Mode:   ModeNormal,

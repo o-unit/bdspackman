@@ -91,8 +91,15 @@ func (m Model) View() string {
 	fmt.Fprintf(&b, "┌%s\n", strings.Repeat(horzLine, safeWidth-1))
 
 	// ヘッダー行
-	packedContent := fmt.Sprintf(" %s %s ", "BDSPackMan", "dev")
-	paddedContent := packedContent + strings.Repeat(" ", safeWidth-2-len(packedContent))
+	headerContent := "BDSPackMan " + m.Version
+	if m.Commit != "" && m.Commit != "unknown" {
+		headerContent += " " + m.Commit
+	}
+	packedContent := fmt.Sprintf(" %s ", headerContent)
+	paddedContent := packedContent
+	if pad := safeWidth - 2 - len(packedContent); pad > 0 {
+		paddedContent += strings.Repeat(" ", pad)
+	}
 	fmt.Fprintf(&b, "│%s\n", paddedContent)
 
 	// ブロック1とブロック2の区切り線 (1本線のtee)

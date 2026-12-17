@@ -8,7 +8,7 @@ import (
 )
 
 func TestAddInputCanBeCancelled(t *testing.T) {
-	model := NewModel(internal.Config{}, nil)
+	model := NewModel(internal.Config{}, nil, "dev", "unknown")
 
 	updated, _ := model.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("A")})
 	addModel := updated.(Model)

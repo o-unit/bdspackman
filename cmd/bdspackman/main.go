@@ -52,7 +52,7 @@ func main() {
 		return
 	}
 
-	model := tui.NewModel(cfg, packs)
+	model := tui.NewModel(cfg, packs, version, commit)
 
 	program := tea.NewProgram(model, tea.WithAltScreen())
 
