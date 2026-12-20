@@ -26,6 +26,9 @@ func (m *Model) updateHelp() {
 	case ModeConfirmDelete:
 		m.HelpMessage =
 			"Y Delete  N Cancel"
+	case ModeConfirmUpdate:
+		m.HelpMessage =
+			"Y Apply  N Cancel"
 	case ModeRenameDir:
 		m.HelpMessage =
 			"Enter Rename  Backspace DeleteChar  Esc Cancel"
@@ -147,29 +150,110 @@ func (m *Model) addPack(path string) {
 	toWorld := m.AddToWorld
 	m.leaveAddMode()
 
-	added, err := internal.AddPack(m.Config, path, toWorld)
+	plan, err := internal.AnalyzePackImport(m.Config, path, toWorld)
 	if err != nil {
 		m.setStatus(StatusLevelError, "Add failed: "+err.Error())
 		return
 	}
 
+	if plan.HasUpdates() {
+		m.PendingPlan = plan
+		m.Mode = ModeConfirmUpdate
+		m.updateHelp()
+		m.setStatus(
+			StatusLevelConfirm,
+			fmt.Sprintf(
+				"Apply %d update(s) and %d addition(s)? (Y=yes / N=no)",
+				plan.UpdateCount(),
+				plan.AddCount(),
+			),
+		)
+		return
+	}
+
+	results, err := internal.ApplyImportPlan(m.Config, plan)
+	_ = plan.Close()
+	if err != nil {
+		m.setStatus(StatusLevelError, "Add failed: "+err.Error())
+		return
+	}
+
+	m.completeImport(results, "Add")
+}
+
+func (m *Model) cancelPendingPlan() {
+	m.discardPendingPlan()
+	m.Mode = ModeNormal
+	m.updateHelp()
+	m.setStatus(StatusLevelInfo, "Update cancelled.")
+}
+
+func (m *Model) discardPendingPlan() {
+	if m.PendingPlan != nil {
+		_ = m.PendingPlan.Close()
+		m.PendingPlan = nil
+	}
+}
+
+func (m *Model) applyPendingPlan() {
+	plan := m.PendingPlan
+	if plan == nil {
+		m.enterNormalMode()
+		return
+	}
+	m.PendingPlan = nil
+	m.Mode = ModeNormal
+	m.updateHelp()
+
+	results, err := internal.ApplyImportPlan(m.Config, plan)
+	_ = plan.Close()
+	if err != nil {
+		m.setStatus(StatusLevelError, "Update failed: "+err.Error())
+		return
+	}
+
+	m.completeImport(results, "Update")
+}
+
+func (m *Model) completeImport(results []internal.ImportResult, verb string) {
+	if len(results) == 0 {
+		m.setStatus(StatusLevelError, verb+" failed: no packs were installed.")
+		return
+	}
+
+	previousPacks := m.Packs
 	packs, err := internal.ScanPacks(m.Config)
 	if err != nil {
-		m.setStatus(StatusLevelError, "Add succeeded, but reload failed: "+err.Error())
+		m.setStatus(
+			StatusLevelError,
+			verb+" succeeded, but reload failed: "+err.Error(),
+		)
 		return
+	}
+
+	internal.ApplyImportStatuses(packs, results)
+	hasUpdates := false
+	for _, result := range results {
+		if result.Previous != nil {
+			hasUpdates = true
+			break
+		}
+	}
+	if hasUpdates {
+		internal.ReorderEnabledPacks(packs, previousPacks)
 	}
 
 	m.Packs = packs
 	m.Cursor = 0
 	for i, pack := range packs {
-		if pack.UUID == added[0].UUID && pack.Type == added[0].Type && pack.Location == added[0].Location {
+		if pack.Path == results[0].Pack.Path {
 			m.Cursor = i
 			break
 		}
 	}
 	m.updateStatusFromSelection()
 
-	// Save the world pack files to persist the new pack
+	// Save the world pack files to persist the new pack states.
 	_, err = internal.SaveWorldPackFiles(m.Config, m.Packs, internal.SaveOptions{
 		WorldJSONPrefix: m.Config.WorldJSONPrefix,
 		WorldJSONDir:    m.Config.WorldJSONDir,
@@ -179,7 +263,107 @@ func (m *Model) addPack(path string) {
 		return
 	}
 
-	m.setStatus(StatusLevelSuccess, fmt.Sprintf("Added %d pack(s) to %s.", len(added), added[0].Location.String()))
+	updates := 0
+	adds := 0
+	for _, result := range results {
+		if result.Previous != nil {
+			updates++
+		} else {
+			adds++
+		}
+	}
+
+	location := results[0].Pack.Location
+	switch {
+	case updates == 0:
+		m.setStatus(
+			StatusLevelSuccess,
+			fmt.Sprintf("Added %d pack(s) to %s.", adds, location),
+		)
+	case adds == 0:
+		m.setStatus(
+			StatusLevelSuccess,
+			fmt.Sprintf("Updated %d pack(s) in %s.", updates, location),
+		)
+	default:
+		m.setStatus(
+			StatusLevelSuccess,
+			fmt.Sprintf(
+				"Updated %d pack(s) and added %d pack(s) in %s.",
+				updates,
+				adds,
+				location,
+			),
+		)
+	}
+}
+
+func importPlanDisplayLines(plan *internal.ImportPlan) []string {
+	if plan == nil {
+		return nil
+	}
+
+	lines := make([]string, 0, len(plan.Items)+1)
+	for _, item := range plan.Items {
+		switch item.Action {
+		case internal.ImportActionUpdate:
+			details := item.MatchReason.String()
+			if item.UUIDChanged {
+				details += ", UUID changed"
+			}
+			if item.SameVersion() {
+				details += ", same version"
+			} else if item.IsDowngrade() {
+				details += ", downgrade"
+			}
+			if item.Candidate.FolderName != item.Existing.FolderName {
+				details += ", folder kept: " + item.Existing.FolderName
+			}
+			lines = append(lines, fmt.Sprintf(
+				"[UPDATE] %s %s: %s -> %s (%s)",
+				item.Candidate.Type,
+				importPlanDisplayName(item.Existing),
+				importPlanVersion(item.Existing.Version),
+				importPlanVersion(item.Candidate.Version),
+				details,
+			))
+		case internal.ImportActionAdd:
+			lines = append(lines, fmt.Sprintf(
+				"[ADD] %s %s: %s",
+				item.Candidate.Type,
+				importPlanDisplayName(item.Candidate),
+				importPlanVersion(item.Candidate.Version),
+			))
+		}
+	}
+	if plan.HasUpdates() {
+		lines = append(lines, "Old packs are moved to delpacks/updates/.")
+	}
+	return lines
+}
+
+func importPlanDisplayName(pack internal.Pack) string {
+	if pack.DisplayName != "" {
+		return pack.DisplayName
+	}
+	if pack.Name != "" {
+		return pack.Name
+	}
+	return pack.FolderName
+}
+
+func importPlanVersion(version []uint32) string {
+	if len(version) == 0 {
+		return "?"
+	}
+	if len(version) == 3 {
+		return fmt.Sprintf("%d.%d.%d", version[0], version[1], version[2])
+	}
+	parts := make([]string, len(version))
+	for i, value := range version {
+		parts[i] = fmt.Sprintf("%d", value)
+	}
+	return strings.Join(parts, ".")
 }
 
 // completeAddPath performs filesystem path completion.
@@ -223,7 +407,7 @@ func (m *Model) invalidateAddCompletion() {
 
 func (m *Model) updateInputWidths() {
 
-	width := m.ViewportWidth - 4
+	width := m.ViewportWidth - 12
 
 	if width < 20 {
 		width = 20

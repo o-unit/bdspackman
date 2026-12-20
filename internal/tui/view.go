@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/charmbracelet/lipgloss"
 	"github.com/o-unit/bdspackman/internal"
 )
 
@@ -65,6 +66,14 @@ func drawTeeUp(width int) string {
 		safeWidth = 2
 	}
 	return fmt.Sprintf("%s%s%s\n", crossUp, strings.Repeat(horzLine, safeWidth-2), vertLine)
+}
+
+func writeViewContentLine(b *strings.Builder, content string, safeWidth int) {
+	padding := safeWidth - 2 - lipgloss.Width(content)
+	if padding < 0 {
+		padding = 0
+	}
+	fmt.Fprintf(b, "│%s%*s\n", content, padding, "")
 }
 
 // View renders the application.
@@ -142,20 +151,21 @@ func (m Model) View() string {
 	fmt.Fprintf(&b, "├%s\n", strings.Repeat(horzLine, safeWidth-1))
 
 	// ----------------------------------------------------------------
-	// [ブロック3] ステータス情報枠
+	// [ブロック3] ステータス情報枠（常に2行）
 	// ----------------------------------------------------------------
 
+	statusContent := ""
 	status := m.currentStatusMessage()
 	if !status.Empty() {
-		statusText := RenderStatusMessage(status)
-		// Serverブロックと同様のフォーマットに合わせる (│ で囲み、safeWidth-2でパディング)
-		statusPadding := safeWidth - 2 - len(status.Text) - 9
-		if statusPadding < 0 {
-			statusPadding = 0
-		}
-		paddedStatus := statusText + strings.Repeat(" ", statusPadding)
-		fmt.Fprintf(&b, "│ %s\n", paddedStatus)
+		statusContent = " " + RenderStatusMessage(status)
 	}
+	writeViewContentLine(&b, statusContent, safeWidth)
+
+	secondLineContent := ""
+	if m.Mode == ModeAddInput {
+		secondLineContent = " Path: " + m.AddInput.View()
+	}
+	writeViewContentLine(&b, secondLineContent, safeWidth)
 
 	// ブロックの区切り線 (1本線のtee)
 	fmt.Fprintf(&b, "├%s\n", strings.Repeat(horzLine, safeWidth-1))
@@ -164,6 +174,12 @@ func (m Model) View() string {
 	// [ブロック4] パック情報テーブル
 	// ----------------------------------------------------------------
 
+	if m.Mode == ModeConfirmUpdate && m.PendingPlan != nil {
+		for _, line := range importPlanDisplayLines(m.PendingPlan) {
+			writeViewContentLine(&b, " "+line+" ", safeWidth)
+		}
+		fmt.Fprintf(&b, "├%s\n", strings.Repeat(horzLine, safeWidth-1))
+	}
 	if len(m.Packs) == 0 {
 		fmt.Fprintln(&b, "No packs found.")
 		return b.String()

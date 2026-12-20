@@ -109,6 +109,17 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, tea.Quit
 			}
 
+		case ModeConfirmUpdate:
+			switch msg.String() {
+			case "y", "Y":
+				m.applyPendingPlan()
+			case "n", "N", "esc":
+				m.cancelPendingPlan()
+			case "ctrl+c":
+				m.discardPendingPlan()
+				return m, tea.Quit
+			}
+
 		case ModeRenameDir:
 			switch msg.Type {
 			case tea.KeyEnter:

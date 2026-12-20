@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/o-unit/bdspackman/internal"
 )
@@ -101,4 +102,52 @@ func TestViewRendersColoredPackName(t *testing.T) {
 	if !strings.Contains(plain, "Vanilla Hammers [BP] - (Compatibility with Achievements)") {
 		t.Fatalf("view does not contain plain pack name, view = %q", view)
 	}
+}
+
+func TestStatusAreaAlwaysTwoLines(t *testing.T) {
+	model := NewModel(internal.Config{}, nil, "1.0.0", "")
+	if got := countStatusAreaLines(model.View()); got != 2 {
+		t.Fatalf("normal status lines = %d, want 2\n%s", got, model.View())
+	}
+
+	updated, _ := model.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("A")})
+	addModel := updated.(Model)
+	if got := countStatusAreaLines(addModel.View()); got != 2 {
+		t.Fatalf("add status lines = %d, want 2\n%s", got, addModel.View())
+	}
+
+	confirmModel := model
+	confirmModel.Mode = ModeConfirmUpdate
+	confirmModel.PendingPlan = &internal.ImportPlan{
+		Items: []internal.ImportPlanItem{
+			{
+				Action:         internal.ImportActionUpdate,
+				Candidate:      internal.Pack{FolderName: "example", Version: []uint32{1, 1, 0}},
+				Existing:       internal.Pack{FolderName: "example", Version: []uint32{1, 0, 0}, DisplayName: "Example"},
+				MatchReason:    internal.ImportMatchUUID,
+				VersionCompare: 1,
+			},
+		},
+	}
+	confirmView := confirmModel.View()
+	if got := countStatusAreaLines(confirmView); got != 2 {
+		t.Fatalf("confirm status lines = %d, want 2\n%s", got, confirmView)
+	}
+	if !strings.Contains(confirmView, "[UPDATE]") {
+		t.Fatalf("confirm view does not contain plan details, view = %q", confirmView)
+	}
+}
+
+func countStatusAreaLines(view string) int {
+	lines := strings.Split(view, "\n")
+	var dividers []int
+	for i, line := range lines {
+		if strings.HasPrefix(line, "├") {
+			dividers = append(dividers, i)
+		}
+	}
+	if len(dividers) < 3 {
+		return -1
+	}
+	return dividers[2] - dividers[1] - 1
 }

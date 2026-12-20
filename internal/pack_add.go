@@ -16,58 +16,25 @@ const maxArchiveFiles = 100000
 // archive into the selected Server or World location. It either installs every
 // discovered pack or removes any packs installed during a failed operation.
 func AddPack(cfg Config, inputPath string, toWorld bool) ([]Pack, error) {
-	inputPath = strings.TrimSpace(inputPath)
-	if inputPath == "" {
-		return nil, errors.New("pack path is empty")
-	}
-
-	inputInfo, err := os.Stat(inputPath)
-	if err != nil {
-		return nil, fmt.Errorf("stat pack path %s: %w", inputPath, err)
-	}
-
-	workDir, err := os.MkdirTemp("", "bdspackman-add-*")
-	if err != nil {
-		return nil, fmt.Errorf("create add-pack work directory: %w", err)
-	}
-	defer os.RemoveAll(workDir)
-
-	root := inputPath
-	if !inputInfo.IsDir() {
-		root = filepath.Join(workDir, "input")
-		if err := extractArchive(inputPath, root); err != nil {
-			return nil, err
-		}
-	}
-	if err := extractNestedArchives(root); err != nil {
-		return nil, err
-	}
-
-	candidates, err := discoverAddPacks(root, cfg.Language)
+	plan, err := AnalyzePackImport(cfg, inputPath, toWorld)
 	if err != nil {
 		return nil, err
 	}
-	if len(candidates) == 0 {
-		return nil, fmt.Errorf("no pack manifest found in %s", inputPath)
+	defer plan.Close()
+
+	if plan.HasUpdates() {
+		return nil, plan.addConflictError()
 	}
-	if err := validateAddCandidates(cfg, candidates, toWorld); err != nil {
+
+	results, err := ApplyImportPlan(cfg, plan)
+	if err != nil {
 		return nil, err
 	}
 
-	installed := make([]Pack, 0, len(candidates))
-	for _, candidate := range candidates {
-		destination := filepath.Join(packDirectoryForLocation(cfg, candidate.Type, candidate.Location), candidate.FolderName)
-		if err := CopyDir(candidate.Path, destination, FileOperationOptions{}); err != nil {
-			for _, pack := range installed {
-				_ = RemovePath(pack.Path)
-			}
-			return nil, fmt.Errorf("install pack %s: %w", candidate.FolderName, err)
-		}
-		candidate.Path = destination
-		candidate.ManifestPath = filepath.Join(destination, "manifest.json")
-		installed = append(installed, candidate)
+	installed := make([]Pack, 0, len(results))
+	for _, result := range results {
+		installed = append(installed, result.Pack)
 	}
-
 	return installed, nil
 }
 
@@ -162,7 +129,7 @@ func isPackArchive(path string) bool {
 	return false
 }
 
-func discoverAddPacks(root, language string) ([]Pack, error) {
+func discoverAddPacks(root, language, archiveName string) ([]Pack, error) {
 	var packs []Pack
 	err := filepath.WalkDir(root, func(path string, entry os.DirEntry, walkErr error) error {
 		if walkErr != nil {
@@ -179,14 +146,189 @@ func discoverAddPacks(root, language string) ([]Pack, error) {
 		if err != nil {
 			return fmt.Errorf("manifest %s: %w", path, err)
 		}
-		folder := filepath.Base(filepath.Dir(path))
-		if _, err := validatePackDirectoryName(folder); err != nil {
+		folder, err := importPackFolderName(path, root, archiveName, packType)
+		if err != nil {
 			return err
 		}
-		packs = append(packs, Pack{Name: manifest.Header.Name, DisplayName: manifest.Header.Name, FolderName: folder, UUID: manifest.Header.UUID, Version: manifest.Header.Version, Type: packType, Path: filepath.Dir(path), ManifestPath: path, Status: StatusOff})
+		pack := Pack{Name: manifest.Header.Name, DisplayName: manifest.Header.Name, FolderName: folder, UUID: manifest.Header.UUID, Version: manifest.Header.Version, Type: packType, Path: filepath.Dir(path), ManifestPath: path, Status: StatusOff}
+		pack.DisplayName = ResolveDisplayName(&pack, language)
+		packs = append(packs, pack)
 		return nil
 	})
-	return packs, err
+	if err != nil {
+		return nil, err
+	}
+	resolveImportFolderNameCollisions(packs)
+	return packs, nil
+}
+
+// importPackFolderName decides the installation folder name for a discovered
+// pack. Explicit folders inside archives are kept as-is; generic nested
+// archive names such as behaviors.mcpack or resources.mcpack are replaced
+// with the outer archive name plus a pack type suffix.
+func importPackFolderName(manifestPath, root, archiveName string, packType PackType) (string, error) {
+	folder := filepath.Base(filepath.Dir(manifestPath))
+	if strings.HasSuffix(folder, ".contents") {
+		inner := strings.TrimSuffix(folder, ".contents")
+		base := strings.TrimSuffix(inner, filepath.Ext(inner))
+		if archiveName != "" && isGenericNestedArchiveName(base) {
+			folder = archiveName + packTypeFolderSuffix(packType)
+		} else {
+			folder = base
+		}
+	} else if archiveName != "" && filepath.Clean(filepath.Dir(manifestPath)) == filepath.Clean(root) {
+		// A top-level .mcpack/.zip with manifest.json at the root.
+		folder = archiveName
+	}
+	return validatePackDirectoryName(folder)
+}
+
+func isGenericNestedArchiveName(name string) bool {
+	switch strings.ToLower(strings.TrimSpace(name)) {
+	case "behavior", "behaviors", "behavior_pack", "behavior-pack", "bp",
+		"resource", "resources", "resource_pack", "resource-pack", "rp",
+		"data", "script", "scripts":
+		return true
+	}
+	return false
+}
+
+func packTypeFolderSuffix(packType PackType) string {
+	if packType == PackTypeResource {
+		return "_RP"
+	}
+	return "_BP"
+}
+
+func archiveBaseName(path string) string {
+	base := filepath.Base(path)
+	base = strings.TrimSuffix(base, filepath.Ext(base))
+	return strings.TrimSpace(base)
+}
+
+func resolveImportFolderNameCollisions(packs []Pack) {
+	groups := make(map[string][]int, len(packs))
+	for i := range packs {
+		key := importFolderKey(packs[i], packs[i].FolderName)
+		groups[key] = append(groups[key], i)
+	}
+
+	taken := make(map[string]struct{}, len(packs))
+	for _, pack := range packs {
+		key := importFolderKey(pack, pack.FolderName)
+		if len(groups[key]) == 1 {
+			taken[key] = struct{}{}
+		}
+	}
+
+	seen := make(map[string]bool, len(groups))
+	for i := range packs {
+		key := importFolderKey(packs[i], packs[i].FolderName)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		indexes := groups[key]
+		if len(indexes) <= 1 {
+			continue
+		}
+		resolveImportFolderNameGroup(packs, indexes, taken)
+		for _, index := range indexes {
+			taken[importFolderKey(packs[index], packs[index].FolderName)] = struct{}{}
+		}
+	}
+}
+
+func resolveImportFolderNameGroup(packs []Pack, indexes []int, taken map[string]struct{}) {
+	displayNames := make(map[int]string, len(indexes))
+	displayCounts := make(map[string]int, len(indexes))
+	for _, index := range indexes {
+		pack := packs[index]
+		name := ""
+		if isResolvedImportDisplayName(pack) {
+			name = sanitizeImportFolderName(pack.DisplayName)
+		}
+		displayNames[index] = name
+		if name != "" {
+			displayCounts[importFolderKey(pack, name)]++
+		}
+	}
+
+	for _, index := range indexes {
+		pack := &packs[index]
+		chosen := ""
+		if name := displayNames[index]; name != "" && displayCounts[importFolderKey(*pack, name)] == 1 {
+			if _, exists := taken[importFolderKey(*pack, name)]; !exists {
+				chosen = name
+			}
+		}
+
+		base := sanitizeImportFolderName(pack.FolderName)
+		if base == "" {
+			base = "pack"
+		}
+		if chosen == "" {
+			if short := shortImportUUID(pack.UUID); short != "" {
+				candidate := base + "-" + short
+				if _, exists := taken[importFolderKey(*pack, candidate)]; !exists {
+					chosen = candidate
+				}
+			}
+		}
+		if chosen == "" {
+			for n := 2; ; n++ {
+				candidate := fmt.Sprintf("%s-%d", base, n)
+				if _, exists := taken[importFolderKey(*pack, candidate)]; !exists {
+					chosen = candidate
+					break
+				}
+			}
+		}
+
+		pack.FolderName = chosen
+	}
+}
+
+func importFolderKey(pack Pack, folder string) string {
+	return pack.Type.String() + "/" + folder
+}
+
+func isResolvedImportDisplayName(pack Pack) bool {
+	name := pack.DisplayName
+	if name == "" {
+		return false
+	}
+	return !(name == pack.Name && strings.Contains(name, "."))
+}
+
+func sanitizeImportFolderName(name string) string {
+	name = strings.TrimSpace(name)
+	name = strings.Map(func(r rune) rune {
+		switch r {
+		case '/', '\\', ':', '*', '?', '"', '<', '>', '|':
+			return '-'
+		}
+		if r < 0x20 {
+			return -1
+		}
+		return r
+	}, name)
+	name = strings.Trim(name, ". ")
+	if name == "." || name == ".." {
+		return ""
+	}
+	return name
+}
+
+func shortImportUUID(uuid string) string {
+	compact := strings.ReplaceAll(strings.TrimSpace(uuid), "-", "")
+	if compact == "" {
+		return ""
+	}
+	if len(compact) > 8 {
+		compact = compact[:8]
+	}
+	return strings.ToLower(compact)
 }
 
 func packTypeFromManifest(manifest *Manifest) (PackType, error) {
@@ -195,51 +337,11 @@ func packTypeFromManifest(manifest *Manifest) (PackType, error) {
 	}
 	for _, module := range manifest.Modules {
 		switch module.Type {
-		case "data":
+		case "data", "script":
 			return PackTypeBehavior, nil
 		case "resources":
 			return PackTypeResource, nil
 		}
 	}
-	return PackTypeBehavior, errors.New("does not contain a data or resources module")
-}
-
-func validateAddCandidates(cfg Config, candidates []Pack, toWorld bool) error {
-	existing, err := ScanPacks(cfg)
-	if err != nil {
-		return fmt.Errorf("scan installed packs: %w", err)
-	}
-	seenUUID := make(map[PackType]map[string]struct{})
-	seenFolder := make(map[PackType]map[string]struct{})
-	for _, p := range existing {
-		if seenUUID[p.Type] == nil {
-			seenUUID[p.Type] = map[string]struct{}{}
-			seenFolder[p.Type] = map[string]struct{}{}
-		}
-		seenUUID[p.Type][p.UUID] = struct{}{}
-		if (p.Location == PackLocationWorld) == toWorld {
-			seenFolder[p.Type][p.FolderName] = struct{}{}
-		}
-	}
-	for i := range candidates {
-		p := &candidates[i]
-		if toWorld {
-			p.Location = PackLocationWorld
-		} else {
-			p.Location = PackLocationServer
-		}
-		if seenUUID[p.Type] == nil {
-			seenUUID[p.Type] = map[string]struct{}{}
-			seenFolder[p.Type] = map[string]struct{}{}
-		}
-		if _, ok := seenUUID[p.Type][p.UUID]; ok {
-			return fmt.Errorf("a %s pack with UUID %s already exists", p.Type, p.UUID)
-		}
-		if _, ok := seenFolder[p.Type][p.FolderName]; ok {
-			return fmt.Errorf("destination directory already exists: %s", p.FolderName)
-		}
-		seenUUID[p.Type][p.UUID] = struct{}{}
-		seenFolder[p.Type][p.FolderName] = struct{}{}
-	}
-	return nil
+	return PackTypeBehavior, errors.New("does not contain a data, script, or resources module")
 }

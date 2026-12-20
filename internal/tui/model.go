@@ -15,6 +15,7 @@ const (
 	ModeNormal Mode = iota
 	ModeConfirmSave
 	ModeConfirmDelete
+	ModeConfirmUpdate
 	ModeRenameDir
 	ModeAddInput
 
@@ -73,6 +74,9 @@ type Model struct {
 
 	// Input used to build the current completion list.
 	LastCompletionInput string
+
+	// Pending import plan awaiting update confirmation.
+	PendingPlan *internal.ImportPlan
 }
 
 // NewModel creates a new TUI model.
@@ -105,9 +109,10 @@ func NewModel(cfg internal.Config, packs []internal.Pack, version, commit string
 	model.updateStatusFromSelection()
 
 	ti := textinput.New()
+	ti.Prompt = ""
 	ti.Placeholder = "Path (.mcaddon/.mcpack/.zip or directory)"
 	ti.CharLimit = 4096
-	ti.Width = 40
+	ti.Width = 28
 
 	model.AddInput = ti
 
