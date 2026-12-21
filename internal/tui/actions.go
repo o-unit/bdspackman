@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 
 	"github.com/o-unit/bdspackman/internal"
@@ -34,7 +35,7 @@ func (m *Model) updateHelp() {
 			"Enter Rename  Backspace DeleteChar  Esc Cancel"
 	case ModeAddInput:
 		m.HelpMessage =
-			"Enter Add  Tab Complete  Esc Cancel"
+			"↑↓ Select  Enter Open/Add  Tab Complete  Esc Cancel"
 	default:
 		m.HelpMessage = ""
 	}
@@ -127,6 +128,7 @@ func (m *Model) enterAddMode(toWorld bool) {
 	m.updateHelp()
 
 	m.invalidateAddCompletion()
+	m.refreshAddBrowseForInput()
 
 	if toWorld {
 		m.setStatus(StatusLevelInfo, "Enter path to add pack to World.")
@@ -142,8 +144,139 @@ func (m *Model) leaveAddMode() {
 	m.AddInput.Blur()
 
 	m.invalidateAddCompletion()
+	m.resetAddBrowseState()
 	m.Mode = ModeNormal
 	m.updateHelp()
+	m.ensurePackCursorVisible()
+}
+
+func (m *Model) resetAddBrowseState() {
+	m.AddBrowseDir = ""
+	m.AddBrowseRows = nil
+	m.AddBrowseCursor = -1
+	m.AddBrowseOffset = 0
+	m.AddBrowseErr = nil
+}
+
+func (m *Model) loadAddBrowse(dir, prefix string) {
+	rows, err := loadAddBrowseRows(dir, prefix)
+	m.AddBrowseDir = dir
+	m.AddBrowseRows = rows
+	m.AddBrowseErr = err
+	m.AddBrowseCursor = -1
+	m.AddBrowseOffset = 0
+}
+
+// refreshAddBrowseForInput updates the browser from the current input value.
+func (m *Model) refreshAddBrowseForInput() {
+	dir, prefix := resolveAddBrowseTarget(m.AddInput.Value())
+	m.loadAddBrowse(dir, prefix)
+}
+
+// setAddBrowseCursor selects a browser row and reflects its path in the input.
+func (m *Model) setAddBrowseCursor(cursor int) {
+	if cursor < 0 || cursor >= len(m.AddBrowseRows) {
+		return
+	}
+	m.AddBrowseCursor = cursor
+	m.AddInput.SetValue(m.AddBrowseRows[cursor].Path)
+	m.AddInput.CursorEnd()
+	m.invalidateAddCompletion()
+	m.ensureAddBrowseCursorVisible()
+}
+
+// moveAddBrowseCursor moves the browser selection up or down.
+func (m *Model) moveAddBrowseCursor(delta int) {
+	rows := m.AddBrowseRows
+	if len(rows) == 0 {
+		return
+	}
+
+	cursor := m.AddBrowseCursor
+	if cursor < 0 {
+		if delta > 0 {
+			cursor = 0
+			if rows[0].IsParent && len(rows) > 1 {
+				cursor = 1
+			}
+		} else if rows[0].IsParent {
+			cursor = 0
+		} else {
+			cursor = len(rows) - 1
+		}
+	} else {
+		cursor += delta
+		if cursor < 0 {
+			cursor = 0
+		}
+		if cursor >= len(rows) {
+			cursor = len(rows) - 1
+		}
+	}
+
+	m.setAddBrowseCursor(cursor)
+}
+
+func (m *Model) ensureAddBrowseCursorVisible() {
+	if len(m.AddBrowseRows) == 0 {
+		m.AddBrowseCursor = -1
+		m.AddBrowseOffset = 0
+		return
+	}
+	if m.AddBrowseCursor < 0 {
+		m.AddBrowseOffset = 0
+		return
+	}
+	if m.AddBrowseCursor >= len(m.AddBrowseRows) {
+		m.AddBrowseCursor = len(m.AddBrowseRows) - 1
+	}
+
+	height := m.addBrowseListHeight()
+	if m.AddBrowseCursor < m.AddBrowseOffset {
+		m.AddBrowseOffset = m.AddBrowseCursor
+	}
+	if m.AddBrowseCursor >= m.AddBrowseOffset+height {
+		m.AddBrowseOffset = m.AddBrowseCursor - height + 1
+	}
+	maxOffset := len(m.AddBrowseRows) - height
+	if maxOffset < 0 {
+		maxOffset = 0
+	}
+	if m.AddBrowseOffset > maxOffset {
+		m.AddBrowseOffset = maxOffset
+	}
+	if m.AddBrowseOffset < 0 {
+		m.AddBrowseOffset = 0
+	}
+}
+
+// enterAddFromBrowse handles Enter in add mode.
+func (m *Model) enterAddFromBrowse() {
+	if m.AddBrowseCursor >= 0 && m.AddBrowseCursor < len(m.AddBrowseRows) {
+		row := m.AddBrowseRows[m.AddBrowseCursor]
+		if row.IsDir {
+			m.navigateAddBrowse(row.Dir)
+			return
+		}
+		m.addPack(row.Path)
+		return
+	}
+
+	path := strings.TrimSpace(m.AddInput.Value())
+	if path == "" {
+		m.leaveAddMode()
+		m.setStatus(StatusLevelWarning, "No path specified.")
+		return
+	}
+	m.addPack(path)
+}
+
+func (m *Model) navigateAddBrowse(dir string) {
+	dir = filepath.Clean(dir)
+	m.AddInput.SetValue(withTrailingSeparator(dir))
+	m.AddInput.CursorEnd()
+	m.invalidateAddCompletion()
+	m.loadAddBrowse(dir, "")
 }
 
 func (m *Model) addPack(path string) {
@@ -252,6 +385,7 @@ func (m *Model) completeImport(results []internal.ImportResult, verb string) {
 		}
 	}
 	m.updateStatusFromSelection()
+	m.ensurePackCursorVisible()
 
 	// Save the world pack files to persist the new pack states.
 	_, err = internal.SaveWorldPackFiles(m.Config, m.Packs, internal.SaveOptions{
@@ -423,6 +557,29 @@ func (m *Model) enterNormalMode() {
 	m.RenameInput = ""
 	m.clearStatus()
 	m.updateHelp()
+	m.ensurePackCursorVisible()
+}
+
+// ensurePackCursorVisible adjusts the pack list scroll offset so the cursor
+// stays visible while the status summary remains on screen.
+func (m *Model) ensurePackCursorVisible() {
+	if len(m.Packs) == 0 {
+		m.PackListOffset = 0
+		return
+	}
+	if m.packListLineBudget() <= 0 {
+		m.PackListOffset = 0
+		return
+	}
+	if m.Cursor < 0 {
+		m.Cursor = 0
+	}
+	if m.Cursor >= len(m.Packs) {
+		m.Cursor = len(m.Packs) - 1
+	}
+
+	start, _ := m.packListWindow()
+	m.PackListOffset = start
 }
 
 // save writes the current pack configuration.

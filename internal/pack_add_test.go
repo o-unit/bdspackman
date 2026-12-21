@@ -28,6 +28,26 @@ func TestAddPackInstallsDirectoryIntoWorld(t *testing.T) {
 	}
 }
 
+func TestAddPackInstallsSymlinkedDirectory(t *testing.T) {
+	cfg := addPackConfig(t)
+	source := createTestPack(t, t.TempDir(), "example", "data", "linked-uuid")
+	link := filepath.Join(t.TempDir(), "linked-pack")
+	if err := os.Symlink(source, link); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+
+	packs, err := AddPack(cfg, link, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(packs) != 1 || packs[0].FolderName != "example" {
+		t.Fatalf("installed packs = %#v", packs)
+	}
+	if _, err := os.Stat(filepath.Join(cfg.ServerBehaviorPackDir(), "example", "manifest.json")); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestAddPackInstallsArchiveAndRejectsDuplicateUUID(t *testing.T) {
 	cfg := addPackConfig(t)
 	root := t.TempDir()

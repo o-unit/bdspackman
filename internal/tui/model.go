@@ -37,8 +37,14 @@ type Model struct {
 	// Cursor position.
 	Cursor int
 
+	// First visible row in the pack list.
+	PackListOffset int
+
 	// Viewport width.
 	ViewportWidth int
+
+	// Viewport height.
+	ViewportHeight int
 
 	// Current UI mode.
 	Mode Mode
@@ -75,6 +81,21 @@ type Model struct {
 	// Input used to build the current completion list.
 	LastCompletionInput string
 
+	// Directory currently shown in the add-path file browser.
+	AddBrowseDir string
+
+	// Rows currently shown in the add-path file browser.
+	AddBrowseRows []addBrowseRow
+
+	// Selected row in the add-path file browser. -1 means no selection.
+	AddBrowseCursor int
+
+	// First visible row in the add-path file browser.
+	AddBrowseOffset int
+
+	// Error from reading the current add-path browser directory.
+	AddBrowseErr error
+
 	// Pending import plan awaiting update confirmation.
 	PendingPlan *internal.ImportPlan
 }
@@ -103,6 +124,7 @@ func NewModel(cfg internal.Config, packs []internal.Pack, version, commit string
 		AddCompletions:      nil,
 		AddCompletionIndex:  0,
 		LastCompletionInput: "",
+		AddBrowseCursor:     -1,
 	}
 
 	model.updateHelp()

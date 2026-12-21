@@ -76,6 +76,187 @@ func writeViewContentLine(b *strings.Builder, content string, safeWidth int) {
 	fmt.Fprintf(b, "│%s%*s\n", content, padding, "")
 }
 
+// packListLineBudget returns the number of lines available for pack rows and
+// their separators. Zero means no height limit.
+func (m Model) packListLineBudget() int {
+	if m.ViewportHeight <= 0 {
+		return 0
+	}
+	fixed := 17
+	if m.Mode == ModeConfirmUpdate && m.PendingPlan != nil {
+		fixed += len(importPlanDisplayLines(m.PendingPlan)) + 1
+	}
+	budget := m.ViewportHeight - fixed
+	if budget < 1 {
+		budget = 1
+	}
+	return budget
+}
+
+// packVisibleEnd returns the exclusive end index of pack rows that fit within
+// budget lines starting at start.
+func (m Model) packVisibleEnd(start, budget int) int {
+	if start < 0 {
+		start = 0
+	}
+	if start >= len(m.Packs) {
+		return len(m.Packs)
+	}
+
+	used := 0
+	end := start
+	prevType := m.Packs[start].Type
+	for i := start; i < len(m.Packs); i++ {
+		pack := m.Packs[i]
+		cost := 1
+		if i > start && pack.Type != prevType {
+			cost++
+		}
+		if i > start && used+cost > budget {
+			break
+		}
+		used += cost
+		end = i + 1
+		prevType = pack.Type
+		if used >= budget {
+			break
+		}
+	}
+	return end
+}
+
+// packListWindow returns the visible pack row range for the current scroll
+// position and cursor.
+func (m Model) packListWindow() (int, int) {
+	n := len(m.Packs)
+	if n == 0 {
+		return 0, 0
+	}
+	budget := m.packListLineBudget()
+	if budget <= 0 {
+		return 0, n
+	}
+
+	cursor := m.Cursor
+	if cursor < 0 {
+		cursor = 0
+	}
+	if cursor >= n {
+		cursor = n - 1
+	}
+
+	offset := m.PackListOffset
+	if offset < 0 {
+		offset = 0
+	}
+	if offset >= n {
+		offset = n - 1
+	}
+	if offset > cursor {
+		offset = cursor
+	}
+
+	for offset < cursor && cursor >= m.packVisibleEnd(offset, budget) {
+		offset++
+	}
+	for offset > 0 && cursor < m.packVisibleEnd(offset-1, budget) {
+		offset--
+	}
+
+	return offset, m.packVisibleEnd(offset, budget)
+}
+
+// addBrowseListHeight returns the number of file-browser rows that fit on screen.
+func (m Model) addBrowseListHeight() int {
+	if m.ViewportHeight <= 0 {
+		return 10
+	}
+	height := m.ViewportHeight - 12
+	if height < 1 {
+		height = 1
+	}
+	return height
+}
+
+func truncateDisplayWidth(s string, width int) string {
+	if width <= 0 {
+		return ""
+	}
+	if lipgloss.Width(s) <= width {
+		return s
+	}
+	if width == 1 {
+		return "…"
+	}
+	var b strings.Builder
+	current := 0
+	for _, r := range s {
+		w := lipgloss.Width(string(r))
+		if current+w > width-1 {
+			break
+		}
+		b.WriteRune(r)
+		current += w
+	}
+	b.WriteString("…")
+	return b.String()
+}
+
+func (m Model) renderAddBrowse(b *strings.Builder, safeWidth int) {
+	height := m.addBrowseListHeight()
+	lineWidth := safeWidth - 2
+	if lineWidth < 0 {
+		lineWidth = 0
+	}
+
+	rows := m.AddBrowseRows
+	offset := m.AddBrowseOffset
+	if offset < 0 {
+		offset = 0
+	}
+	rendered := 0
+
+	if len(rows) > 0 {
+		if offset >= len(rows) {
+			offset = len(rows) - 1
+		}
+		end := offset + height
+		if end > len(rows) {
+			end = len(rows)
+		}
+		nameWidth := lineWidth - 3
+		if nameWidth < 0 {
+			nameWidth = 0
+		}
+		for i := offset; i < end; i++ {
+			row := rows[i]
+			marker := " "
+			if i == m.AddBrowseCursor {
+				marker = selectedStyle.Render("▶")
+			}
+			display := truncateDisplayWidth(row.Display, nameWidth)
+			writeViewContentLine(b, " "+marker+" "+display, safeWidth)
+			rendered++
+		}
+	}
+
+	if m.AddBrowseErr != nil && rendered < height {
+		message := " Cannot open directory: " + m.AddBrowseErr.Error()
+		writeViewContentLine(b, truncateDisplayWidth(message, lineWidth), safeWidth)
+		rendered++
+	}
+
+	if rendered == 0 {
+		writeViewContentLine(b, truncateDisplayWidth(" (No entries)", lineWidth), safeWidth)
+		rendered = 1
+	}
+
+	for rendered < height {
+		writeViewContentLine(b, "", safeWidth)
+		rendered++
+	}
+}
+
 // View renders the application.
 func (m Model) View() string {
 
@@ -180,6 +361,11 @@ func (m Model) View() string {
 		}
 		fmt.Fprintf(&b, "├%s\n", strings.Repeat(horzLine, safeWidth-1))
 	}
+	if m.Mode == ModeAddInput {
+		m.renderAddBrowse(&b, safeWidth)
+		fmt.Fprintf(&b, "└%s\n", strings.Repeat(horzLine, safeWidth))
+		return b.String()
+	}
 	if len(m.Packs) == 0 {
 		fmt.Fprintln(&b, "No packs found.")
 		return b.String()
@@ -252,12 +438,19 @@ func (m Model) View() string {
 	// パック行
 	// 直前のパック種別を追跡し、種類が変わったときに罫線を入れる
 	// PackTypeはiotaで0始まる int 型なので、-1で初期化して「未設定」状態にする
+	start, end := m.packListWindow()
 	prevPackType := -1
+	if start > 0 && start < len(m.Packs) {
+		prevPackType = int(m.Packs[start].Type)
+	}
+	regionLines := 0
 
-	for i, pack := range m.Packs {
+	for i := start; i < end; i++ {
+		pack := m.Packs[i]
 		// パック種類が変わったときに罫線を入れる
 		if int(pack.Type) != prevPackType && prevPackType != -1 {
 			fmt.Fprintf(&b, "├%s\n", strings.Repeat(horzLine, safeWidth-1))
+			regionLines++
 		}
 		prevPackType = int(pack.Type)
 
@@ -306,7 +499,15 @@ func (m Model) View() string {
 			// それ以外の行は改行のみ（右ボーダー削除に対応）
 			fmt.Fprint(&b, "\n")
 		}
+		regionLines++
 		// それ以外は罫線なし（アイテム間の罫線を削除）
+	}
+
+	if budget := m.packListLineBudget(); budget > 0 {
+		for regionLines < budget {
+			writeViewContentLine(&b, "", safeWidth)
+			regionLines++
+		}
 	}
 
 	// パック一覧の下に罫線を追加 (├────────────────)

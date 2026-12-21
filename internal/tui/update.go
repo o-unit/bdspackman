@@ -1,8 +1,6 @@
 package tui
 
 import (
-	"strings"
-
 	tea "github.com/charmbracelet/bubbletea"
 )
 
@@ -12,37 +10,35 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// ターミナルサイズ変更
 	if size, ok := msg.(tea.WindowSizeMsg); ok {
 		m.ViewportWidth = size.Width
+		m.ViewportHeight = size.Height
 		m.updateInputWidths()
+		if m.Mode == ModeAddInput {
+			m.ensureAddBrowseCursorVisible()
+		} else {
+			m.ensurePackCursorVisible()
+		}
 		return m, nil
 	}
 
 	switch m.Mode {
 	case ModeAddInput:
-		var cmd tea.Cmd
-		before := m.AddInput.Value()
-
-		m.AddInput, cmd = m.AddInput.Update(msg)
-
-		after := m.AddInput.Value()
-		if before != after {
-			m.invalidateAddCompletion()
-		}
-		switch msg := msg.(type) {
-
-		case tea.KeyMsg:
-			switch msg.Type {
+		if key, ok := msg.(tea.KeyMsg); ok {
+			switch key.Type {
 			case tea.KeyEnter:
-				path := strings.TrimSpace(m.AddInput.Value())
-				if path == "" {
-					m.leaveAddMode()
-					m.setStatus(StatusLevelWarning, "No path specified.")
-				} else {
-					m.addPack(path)
-				}
+				m.enterAddFromBrowse()
+				return m, nil
+
+			case tea.KeyUp:
+				m.moveAddBrowseCursor(-1)
+				return m, nil
+
+			case tea.KeyDown:
+				m.moveAddBrowseCursor(1)
 				return m, nil
 
 			case tea.KeyTab:
 				m.completeAddPath()
+				m.refreshAddBrowseForInput()
 				return m, nil
 
 			case tea.KeyEsc:
@@ -55,6 +51,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 
+		before := m.AddInput.Value()
+		var cmd tea.Cmd
+		m.AddInput, cmd = m.AddInput.Update(msg)
+		if m.AddInput.Value() != before {
+			m.invalidateAddCompletion()
+			m.refreshAddBrowseForInput()
+		}
 		return m, cmd
 	}
 
@@ -134,6 +137,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.renameInputAppend(string(msg.Runes))
 			}
 		}
+	}
+
+	if m.Mode != ModeAddInput {
+		m.ensurePackCursorVisible()
 	}
 
 	return m, nil

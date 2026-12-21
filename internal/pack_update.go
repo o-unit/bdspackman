@@ -159,6 +159,13 @@ func AnalyzePackImport(cfg Config, inputPath string, toWorld bool) (*ImportPlan,
 	}()
 
 	root := inputPath
+	if inputInfo.IsDir() {
+		resolved, err := filepath.EvalSymlinks(inputPath)
+		if err != nil {
+			return nil, fmt.Errorf("resolve pack directory %s: %w", inputPath, err)
+		}
+		root = resolved
+	}
 	archiveInput := !inputInfo.IsDir()
 	archiveName := ""
 	if archiveInput {
