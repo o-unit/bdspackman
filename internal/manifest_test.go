@@ -161,3 +161,107 @@ func TestExtractManifestFieldsName(t *testing.T) {
 		})
 	}
 }
+
+// TestStripJSONCCommentsStringLiterals verifies that // and /* */ inside
+// JSON string literals are preserved while real comments are removed.
+func TestStripJSONCCommentsStringLiterals(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{
+			name: "double slash inside string is preserved",
+			in:   `{ "name": "My Pack // Best" }`,
+			want: `{ "name": "My Pack // Best" }`,
+		},
+		{
+			name: "block comment markers inside string are preserved",
+			in:   `{ "name": "pack/*not a comment*/name" }`,
+			want: `{ "name": "pack/*not a comment*/name" }`,
+		},
+		{
+			name: "URL inside string is preserved",
+			in:   `{ "description": "https://example.com/path" }`,
+			want: `{ "description": "https://example.com/path" }`,
+		},
+		{
+			name: "line comment after string is removed",
+			in:   "{ \"name\": \"a\" // trailing\n}",
+			want: "{ \"name\": \"a\"  }",
+		},
+		{
+			name: "block comment after string is removed",
+			in:   "{ \"name\": \"a\" /*x*/ }",
+			want: "{ \"name\": \"a\"  }",
+		},
+		{
+			name: "escaped quote keeps string open and preserves slashes",
+			in:   `{ "name": "say \"//\" ok" }`,
+			want: `{ "name": "say \"//\" ok" }`,
+		},
+		{
+			name: "comment inside string containing escaped quote",
+			in:   `{ "a": "x\"y" /* real */ , "b": 1 }`,
+			want: `{ "a": "x\"y"  , "b": 1 }`,
+		},
+		{
+			name: "line comment inside block comment string start is not special",
+			in:   "{ \"a\": 1 /* c /* nested */ , \"b\": 2 }",
+			want: "{ \"a\": 1  , \"b\": 2 }",
+		},
+		{
+			name: "unterminated string keeps rest of text verbatim",
+			in:   `{ "name": "oops // still string`,
+			want: `{ "name": "oops // still string`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := stripJSONCComments(tt.in)
+			if got != tt.want {
+				t.Errorf("stripJSONCComments() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// TestLoadManifestWithSlashesInStrings verifies that manifests whose string
+// values contain // or /* */ load without corruption and without falling
+// back to the broken JSON path.
+func TestLoadManifestWithSlashesInStrings(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "manifest.json")
+	manifest := `{
+	"format_version": 2,
+	"header": {
+		"name": "My Pack // Best",
+		"uuid": "11111111-2222-3333-4444-555555555555",
+		"version": [1, 0, 0]
+	},
+	"modules": [
+		{ "type": "data", "uuid": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", "version": [1, 0, 0] }
+	]
+}`
+	if err := os.WriteFile(path, []byte(manifest), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	m, err := LoadManifest(path)
+	if err != nil {
+		t.Fatalf("LoadManifest failed: %v", err)
+	}
+	if m.Header.Name != "My Pack // Best" {
+		t.Errorf("name corrupted: got %q, want %q", m.Header.Name, "My Pack // Best")
+	}
+	if m.Header.UUID != "11111111-2222-3333-4444-555555555555" {
+		t.Errorf("uuid corrupted: got %q", m.Header.UUID)
+	}
+	if len(m.Header.Version) != 3 || m.Header.Version[0] != 1 {
+		t.Errorf("version corrupted: got %v", m.Header.Version)
+	}
+	if len(m.Modules) != 1 {
+		t.Errorf("modules corrupted: got %d", len(m.Modules))
+	}
+}

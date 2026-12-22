@@ -311,13 +311,36 @@ func extractModules(text string) []string {
 
 // stripJSONCComments removes // line comments and /* block comments */
 // from JSONC-style text, returning the cleaned content.
-
-// stripJSONCComments removes // line comments and /* block comments */
-// from JSONC-style text, returning the cleaned content.
+//
+// Comment markers inside JSON string literals (including escaped quotes
+// such as \") are preserved so that values like URLs are not corrupted.
 func stripJSONCComments(text string) string {
 	var b strings.Builder
 	inBlock := false
+	inString := false
 	for i := 0; i < len(text); {
+		// Inside a string literal, only look for the closing quote and
+		// escape sequences; // and /* have no special meaning here.
+		if inString {
+			if text[i] == '\\' && i+1 < len(text) {
+				b.WriteByte(text[i])
+				b.WriteByte(text[i+1])
+				i += 2
+				continue
+			}
+			if text[i] == '"' {
+				inString = false
+			}
+			b.WriteByte(text[i])
+			i++
+			continue
+		}
+		if text[i] == '"' {
+			inString = true
+			b.WriteByte(text[i])
+			i++
+			continue
+		}
 		if inBlock {
 			if i+1 < len(text) && text[i] == '*' && text[i+1] == '/' {
 				inBlock = false
